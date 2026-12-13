@@ -24,8 +24,6 @@
  * credentials, endpoint and API.
  */
 
-import fs from "node:fs";
-import path from "node:path";
 import type {
   Api,
   AssistantMessage,
@@ -36,18 +34,9 @@ import type {
 } from "@earendil-works/pi-ai";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ModelRegistry, ProviderModelConfig } from "@earendil-works/pi-coding-agent";
-import { CONFIG_DIR_NAME, getAgentDir } from "@earendil-works/pi-coding-agent";
-import {
-  DEFAULT_COOLDOWN_MS,
-  DEFAULT_FIRST_TOKEN_TIMEOUT_MS,
-  PROVIDER,
-  CooldownClock,
-  memberKey,
-  parseChain,
-  type ChainConfig,
-  type Member,
-} from "./chain.ts";
+import { PROVIDER, CooldownClock, memberKey, type ChainConfig, type Member } from "./chain.ts";
 import { runChain, type CandidateSource, type ChainOutcome, type ChainStream } from "./failover.ts";
+import { loadChains } from "./chains-config.ts";
 import { publishChainRows } from "./converge.ts";
 import { findMember, rowsFor } from "./rows.ts";
 
@@ -59,43 +48,6 @@ import { findMember, rowsFor } from "./rows.ts";
  * watched fail.
  */
 const cooldowns = new CooldownClock();
-
-const FALLBACK: ChainConfig = {
-  members: [],
-  firstTokenTimeoutMs: DEFAULT_FIRST_TOKEN_TIMEOUT_MS,
-  cooldownMs: DEFAULT_COOLDOWN_MS,
-};
-
-/** Undefined when the file exists but does not parse: reported, not silently ignored. */
-function readChains(file: string): Record<string, unknown> | undefined {
-  try {
-    const parsed: unknown = JSON.parse(fs.readFileSync(file, "utf8"))?.chains;
-    return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
-  } catch {
-    return fs.existsSync(file) ? undefined : {};
-  }
-}
-
-/** Project chains replace global ones of the same name, and only a trusted project contributes. */
-function loadChains(cwd: string, trusted: boolean): { chains: Map<string, ChainConfig>; invalid: string[] } {
-  const files = [path.join(getAgentDir(), "settings.json")];
-  if (trusted) files.push(path.join(cwd, CONFIG_DIR_NAME, "settings.json"));
-  const chains = new Map<string, ChainConfig>();
-  const invalid: string[] = [];
-  for (const file of files) {
-    const parsed = readChains(file);
-    if (parsed === undefined) {
-      invalid.push(file);
-      continue;
-    }
-    for (const [name, value] of Object.entries(parsed)) {
-      const chain = parseChain(value, FALLBACK);
-      if (chain) chains.set(name, chain);
-      else invalid.push(`${file}: chains.${name}`);
-    }
-  }
-  return { chains, invalid };
-}
 
 /** An unresolvable member has no model to describe itself with; the id is all that is known. */
 function chainPlaceholder(member: Member): Model<Api> {

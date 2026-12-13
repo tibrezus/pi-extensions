@@ -70,6 +70,15 @@ The transcript records the **member** that answered, not the chain, so a session
 - Cooldowns are per process. A pi process hosts a parent and its subagents, so they share what has failed; two pi processes do not.
 - This is availability failover, not quality routing: it never picks a model because it is better for a task.
 
+## Delegation gate
+
+A second extension entry (`src/delegation-gate.ts`) gates the `@tintinweb/pi-subagents` spawn tools (`Agent`, `SubagentWorkflow`) on the session's active model, evaluated per spawn:
+
+1. The session model is **part of the chains** — a `chain/<name>` virtual or a chain member, derived from the live `chains` config — and delegation works exactly as before.
+2. Otherwise only the read-only subgroup (`scout`) may still be spawned; everything else is blocked with a steer reason, so the selected model does the work itself instead of silently farming it out to the subagents' registry pins (useful for A/B-testing a foreign model end to end).
+
+`get_subagent_result` / `steer_subagent` stay ungated; a missing active model blocks defensively. The subgroup lives in `SUBGROUP_ON_FOREIGN_MODELS` in `src/delegation-gate.ts`.
+
 ## Develop
 
 ```bash

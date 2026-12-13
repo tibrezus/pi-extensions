@@ -1,12 +1,13 @@
 {
   "name": "@tibrezus/pi-model-chain",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Model chains for the pi coding agent: ordered fallback when a model is unavailable or too slow, usable as subagent models",
   "license": "MIT",
   "type": "module",
   "pi": {
     "extensions": [
-      "./src/index.ts"
+      "./src/index.ts",
+      "./src/delegation-gate.ts"
     ]
   },
   "scripts": {
