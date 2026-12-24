@@ -1,93 +1,42 @@
-# pi-model-chain
+# pi-extensions
 
-**`chain/<name>` models for the [pi](https://pi.dev) coding agent that fall over to their next member when one is unavailable or too slow to start.** Works for the main session and for subagents.
+The pi extensions we own and maintain, in one repository, published as **independent npm packages** with **no dependencies between them**.
 
-```text
-chain/work
-  ├─ strata-direct/deepseek-v4.1-flash     (local, fastest when it is up)
-  ├─ zai/glm-5.3-flash
-  └─ ollama/qwen3.6:35b-a3b
-```
-
-A chain **is a model**. Select it anywhere a model is selected: `pi --model chain/work`, `settings.json`, or the `model:` frontmatter of a [`@tintinweb/pi-subagents`](https://github.com/tintinweb/pi-subagents) agent. There is nothing subagent-specific in this extension; subagents are child sessions that resolve models through the same registry, so they get the failover too.
-
-## Why
-
-Pi's subagent extension resolves one model per launch and, by its own documentation, returns provider errors *"rather than selecting another one."* Existing failover extensions act on the main session's model and on status codes only, so two failures get through:
-
-- **Unavailable.** A 429, a refused connection, a model the provider no longer serves.
-- **Too slow.** A local model that accepts the request and then stalls in prefill. It never returns an error, so nothing status-based ever fires. With `httpIdleTimeoutMs` disabled, it hangs forever.
-
-This extension handles both, and it does so inside the request, so the agent loop never sees the failure.
-
-## Install
-
-```bash
-pi install git:github.com/tibrezus/pi-model-chain
-```
-
-Requires pi ≥ 1.6 and Node ≥ 22.19. Zero runtime dependencies.
-
-## Configure
-
-In `~/.pi/agent/settings.json`. A trusted project may add its own `chains`; a project chain replaces a global one of the same name.
-
-```json
-{
-  "chains": {
-    "work": ["strata-direct/deepseek-v4.1-flash", "zai/glm-5.3-flash", "ollama/qwen3.6:35b-a3b"],
-    "careful": {
-      "members": ["zai/glm-5.3", "deepseek/deepseek-v4-pro:high"],
-      "firstTokenTimeoutMs": 60000,
-      "cooldownMs": 120000
-    }
-  }
-}
-```
-
-A **member** is `provider/modelId`, optionally followed by a pi thinking level after a colon (`zai/glm-5.3:high`). Members are real models from pi's registry, so each keeps its own credentials, endpoint and API. A colon inside a model id (`ollama/qwen3.6:35b-a3b`) is not a thinking level; only a known level suffix is stripped.
-
-| Setting | Default | Meaning |
+| Package | Description | Install |
 |---|---|---|
-| `firstTokenTimeoutMs` | `30000` | A member that produces no content within this window is abandoned for the next one. `start` alone does not count. |
-| `cooldownMs` | `60000` | How long a failed member is tried last. Doubles per consecutive failure, up to 30 minutes. A success clears it. |
+| [`@tibrezus/pi-ext-model-chain`](packages/model-chain) | `chain/<name>` models that fail over when a member is unavailable or too slow, plus the delegation gate | `pi install npm:@tibrezus/pi-ext-model-chain@0.3.0` |
+| `@tibrezus/pi-ext-subagents` | Fork of [`@tintinweb/pi-subagents`](https://github.com/tintinweb/pi-subagents) maintained by us | `pi install npm:@tibrezus/pi-ext-subagents@0.27.0` |
 
-## Behaviour
+## Rules
 
-1. Members are tried **in order**; cooled-down members go last rather than out, so a chain never starves.
-2. A member that **errors before producing output** hands over to the next one.
-3. A member that is **silent past the deadline** is abandoned (and its request aborted) for the next one.
-4. Once a member has produced output, it **owns the request**. An error then is final, because replaying partial output on another model would duplicate work already in the transcript.
-5. When every member fails, the request ends with an error naming each member and why.
+- **One package per directory** under `packages/`. Each is its own npm package with its own version, own `CHANGELOG.md`, own pi manifest (`pi.extensions` / `pi.skills`), and own `dependencies`.
+- **No dependencies between packages.** No package may declare or import a sibling package; runtime collaboration crosses packages only through pi's extension surface (tools, `pi.events`, RPC). `npm run check:imports` enforces this.
+- **Host packages are peers, never dependencies.** `@earendil-works/pi-*` and `typebox` go in `peerDependencies` with a `*` range.
+- **Pinned fleet installs.** Hosts pin exact versions (`npm:@tibrezus/pi-ext-<name>@x.y.z`); pi does not recheck exact pins, so moving a host to a new version is an explicit MR in the IaC repo.
+- **Upstream syncs keep history.** `@tibrezus/pi-ext-subagents` is imported from upstream with `git subtree`; see [`packages/subagents/UPSTREAM.md`](packages/subagents/UPSTREAM.md). Upstream-import/sync PRs are the only PRs merged with a real merge commit — everything else is squash-merged.
 
-A hand-over is reported in the UI (`chain/work: ollama/qwen3.6:35b-a3b (Connection error: ECONNREFUSED); continued on zai/glm-5.3-flash`). It is deliberately **not** sent to the model: a notice in the conversation would cost a turn to answer.
-
-The transcript records the **member** that answered, not the chain, so a session always says who actually replied.
-
-### Limits
-
-- A chain's context window and output limit are the minimum across its resolvable members, and it offers only the thinking levels its members share.
-- Cooldowns are per process. A pi process hosts a parent and its subagents, so they share what has failed; two pi processes do not.
-- This is availability failover, not quality routing: it never picks a model because it is better for a task.
-
-## Delegation gate
-
-A second extension entry (`src/delegation-gate.ts`) gates the `@tintinweb/pi-subagents` spawn tools (`Agent`, `SubagentWorkflow`) on the session's active model, evaluated per spawn:
-
-1. The session model is **part of the chains** — a `chain/<name>` virtual or a chain member, derived from the live `chains` config — and delegation works exactly as before.
-2. Otherwise only the read-only subgroup (`scout`) may still be spawned; everything else is blocked with a steer reason, so the selected model does the work itself instead of silently farming it out to the subagents' registry pins (useful for A/B-testing a foreign model end to end).
-
-`get_subagent_result` / `steer_subagent` stay ungated; a missing active model blocks defensively. The subgroup lives in `SUBGROUP_ON_FOREIGN_MODELS` in `src/delegation-gate.ts`.
-
-## Develop
+## Development
 
 ```bash
 npm ci
-npm run preflight   # typecheck, unit tests, format check: the CI mirror
+npm run preflight   # no-cross-imports check + typecheck + tests + lint across all packages
 ```
 
-The decision logic (`src/chain.ts`, `src/failover.ts`) imports nothing from pi and is tested under `node --test` with fake members and a hand-advanced clock, so no test sleeps or touches a provider. `src/index.ts` is the thin pi adapter.
+Local iteration with pi:
 
-## License
+```bash
+pi -e ./packages/model-chain            # one-off load of a local package
+pi install ./packages/model-chain        # persistent local-path install
+```
 
-MIT
+Never use `-e` or local paths for distribution; production hosts install from npm.
+
+## Releasing
+
+Releases are tag-driven and independent per package:
+
+1. Bump `version` and add the matching `CHANGELOG.md` entry (pi reads `## [x.y.z]` headings that match `package.json`).
+2. Merge the release PR to `main`.
+3. Push a namespaced tag: `git tag model-chain@v0.4.0 && git push origin model-chain@v0.4.0`.
+
+The `publish` workflow resolves the package from the tag, runs `npm run preflight`, and publishes with npm trusted publishing (OIDC) and provenance. The repository is configured as a trusted publisher on npmjs for each `@tibrezus/pi-ext-*` package (workflow: `publish.yml`).

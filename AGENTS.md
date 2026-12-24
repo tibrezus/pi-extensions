@@ -102,6 +102,8 @@ skill's `references/ci-wiring.md` + `test-policy.md`.
 
 ### Project configuration
 
+Monorepo: independent npm packages under `packages/`; `npm run preflight` runs the same checks CI runs (no-cross-imports, typecheck, tests, lint).
+
 - **Platform:** `GitHub (`gh`)`
 - **Default branch:** `main`
 - **Branch naming:** `feat/<issue>-<slug>` — the issue number MUST appear in the
@@ -114,9 +116,9 @@ skill's `references/ci-wiring.md` + `test-policy.md`.
   project's own convention (`make test`, `just check`, `pnpm test`, a runner
   binary — anything). `none` = deliberately no local suite (CI-only by
   design; surface gaps on the issue, never invent one).
-- **Lint command:** ``npx prettier --check src test`` — same contract; part of the local
+- **Lint command:** ``npm run lint`` — same contract; part of the local
   mirror. `none` when lint lives inside the test chain (note the chain).
-- **Build command:** ``npx tsc`` — same contract; part of the local
+- **Build command:** ``npm run typecheck`` — same contract; part of the local
   mirror. `none` when the test command already builds.
   Session override for all three: `CI_TEST_COMMAND` / `CI_LINT_COMMAND` /
   `CI_BUILD_COMMAND` env vars. Adopt preserves declared values across
