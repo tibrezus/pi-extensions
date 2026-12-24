@@ -1,57 +1,21 @@
 {
-  "name": "@tibrezus/pi-model-chain",
-  "version": "0.2.0",
-  "description": "Model chains for the pi coding agent: ordered fallback when a model is unavailable or too slow, usable as subagent models",
+  "name": "pi-extensions",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Tibrezus pi extensions monorepo: each package is published and versioned independently, with no dependencies between them",
   "license": "MIT",
   "type": "module",
-  "pi": {
-    "extensions": [
-      "./src/index.ts",
-      "./src/delegation-gate.ts"
-    ]
-  },
-  "scripts": {
-    "check": "tsc",
-    "test": "node --test test/*.test.ts",
-    "preflight": "npm run check && npm test && npm run format:check",
-    "format:check": "npx --yes prettier@3 --check src test"
-  },
-  "peerDependencies": {
-    "@earendil-works/pi-ai": ">=1.6.0",
-    "@earendil-works/pi-coding-agent": ">=1.6.0"
-  },
-  "devDependencies": {
-    "@earendil-works/pi-ai": "^1.6.1",
-    "@earendil-works/pi-coding-agent": "^1.6.1",
-    "@types/node": "^26.6.11",
-    "typescript": "^7.0.2",
-    "prettier": "^3"
-  },
-  "keywords": [
-    "pi-package",
-    "pi",
-    "pi-extension",
-    "subagents",
-    "model-fallback",
-    "failover"
-  ],
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/tibrezus/pi-model-chain.git"
-  },
-  "homepage": "https://github.com/tibrezus/pi-model-chain#readme",
-  "files": [
-    "src"
+  "workspaces": [
+    "packages/*"
   ],
   "engines": {
     "node": ">=22.19"
   },
-  "peerDependenciesMeta": {
-    "@earendil-works/pi-ai": {
-      "optional": true
-    },
-    "@earendil-works/pi-coding-agent": {
-      "optional": true
-    }
+  "scripts": {
+    "check:imports": "node scripts/check-no-cross-imports.mjs",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "preflight": "npm run check:imports && npm run typecheck && npm test && npm run lint"
   }
 }

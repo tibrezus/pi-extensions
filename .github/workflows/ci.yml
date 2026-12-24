@@ -1,5 +1,6 @@
-# The local mirror of `npm run preflight`: typecheck and the unit tests. There is
-# no build step, because pi loads the TypeScript source directly.
+# The local mirror of `npm run preflight`: the no-cross-imports check,
+# typecheck, unit tests and lint across every workspace package. There is no
+# build step, because pi loads the TypeScript source directly.
 name: CI
 on:
   push:
@@ -24,6 +25,4 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci
-      - run: npx tsc
-      - run: node --test test/*.test.ts
-      - run: npx prettier --check src test
+      - run: npm run preflight

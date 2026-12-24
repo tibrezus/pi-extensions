@@ -1,0 +1,56 @@
+# Tag-driven publication of independent packages.
+#
+# Push a namespaced tag to release one package: <pkg>@v<version>, e.g.
+# model-chain@v0.3.0 (package dir packages/model-chain, npm name
+# @tibrezus/pi-ext-model-chain, package.json version must be 0.3.0).
+#
+# Authentication uses npm trusted publishing (OIDC): no long-lived token is
+# stored. On npmjs, each @tibrezus/pi-ext-* package must list this repository
+# and workflow file (publish.yml) as a trusted publisher.
+name: Publish
+on:
+  push:
+    tags:
+      - "*@v*"
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # Node 24 carries npm >= 11.5.1, required for OIDC trusted publishing.
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Resolve package from tag
+        id: pkg
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          pkg="${tag%@v*}"
+          version="${tag##*@v}"
+          dir="packages/${pkg}"
+          test -f "${dir}/package.json"
+          node -e '
+            const fs = require("node:fs");
+            const pkg = process.argv[1];
+            const version = process.argv[2];
+            const manifest = JSON.parse(fs.readFileSync(`packages/${pkg}/package.json`, "utf8"));
+            const expectedName = `@tibrezus/pi-ext-${pkg}`;
+            if (manifest.name !== expectedName) throw new Error(`name ${manifest.name} != ${expectedName}`);
+            if (manifest.version !== version) throw new Error(`version ${manifest.version} != tag ${version}`);
+            console.log(`resolved ${manifest.name}@${manifest.version}`);
+          ' "${pkg}" "${version}"
+          {
+            echo "name=@tibrezus/pi-ext-${pkg}"
+            echo "dir=${dir}"
+          } >> "$GITHUB_OUTPUT"
+      - run: npm ci
+      - run: npm run preflight
+      - name: Publish ${{ steps.pkg.outputs.name }}
+        run: npm publish --workspace "${{ steps.pkg.outputs.name }}" --provenance --access public
