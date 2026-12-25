@@ -1,16 +1,17 @@
 {
-  "name": "@tintinweb/pi-subagents",
+  "name": "@tibrezus/pi-ext-subagents",
   "version": "0.27.0",
   "description": "Claude Code-like subagents and workflow orchestration for the pi coding agent — parallel execution, live widget, fleet view, custom agent types, mid-run steering, dynamic workflows, Claude Code compatibility, look and feel.",
   "author": "tintinweb",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/tintinweb/pi-subagents.git"
+    "url": "git+https://github.com/tibrezus/pi-extensions.git",
+    "directory": "packages/subagents"
   },
-  "homepage": "https://github.com/tintinweb/pi-subagents#readme",
+  "homepage": "https://github.com/tibrezus/pi-extensions/tree/main/packages/subagents#readme",
   "bugs": {
-    "url": "https://github.com/tintinweb/pi-subagents/issues"
+    "url": "https://github.com/tibrezus/pi-extensions/issues"
   },
   "publishConfig": {
     "access": "public"
@@ -24,9 +25,9 @@
     "autonomous"
   ],
   "peerDependencies": {
-    "@earendil-works/pi-ai": ">=1.1.0",
-    "@earendil-works/pi-coding-agent": ">=1.1.0",
-    "@earendil-works/pi-tui": ">=1.1.0",
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*",
     "typebox": "*"
   },
   "dependencies": {
@@ -35,8 +36,7 @@
     "nanoid": "^5.1.16"
   },
   "scripts": {
-    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc",
-    "prepublishOnly": "npm run lint && npm run typecheck && npm run test && npm run build",
+    "prepublishOnly": "npm run preflight",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "vitest run e2e --reporter=verbose",
@@ -47,13 +47,14 @@
     "check": "npm run lint && npm run typecheck && npm run test",
     "test:coverage": "vitest run --coverage",
     "bench": "vitest bench",
-    "bench:ab": "node test/perf/ab.mjs"
+    "bench:ab": "node test/perf/ab.mjs",
+    "preflight": "npm run lint && npm run typecheck && npm run test"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.4.14",
-    "@earendil-works/pi-ai": "1.1.0",
-    "@earendil-works/pi-coding-agent": "1.1.0",
-    "@earendil-works/pi-tui": "1.1.0",
+    "@earendil-works/pi-ai": "^1.11.0",
+    "@earendil-works/pi-coding-agent": "^1.11.0",
+    "@earendil-works/pi-tui": "^1.11.0",
     "@sinclair/typebox": "^0.34.49",
     "@types/node": "^25.5.0",
     "@vitest/coverage-istanbul": "^4.1.11",
@@ -67,8 +68,9 @@
     ],
     "skills": [
       "./skills"
-    ],
-    "video": "https://github.com/tintinweb/pi-subagents/raw/master/media/demo.mp4",
-    "image": "https://github.com/tintinweb/pi-subagents/raw/master/media/screenshot.png"
+    ]
+  },
+  "engines": {
+    "node": ">=22.19"
   }
 }

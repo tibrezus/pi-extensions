@@ -16,12 +16,15 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
 const REPO = fileURLToPath(new URL("..", import.meta.url));
-const PI_PKG = join(REPO, "node_modules", "@earendil-works", "pi-coding-agent");
+// Resolve the host CLI through Node so hoisted monorepo installs work: the
+// package lives in the workspace root's node_modules, not under REPO.
+let PI_PKG = dirname(fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent")));
+while (!existsSync(join(PI_PKG, "package.json"))) PI_PKG = dirname(PI_PKG);
 const PI_CLI = join(PI_PKG, JSON.parse(readFileSync(join(PI_PKG, "package.json"), "utf-8")).bin.pi);
 
 const LIVE = /^(1|true|yes)$/i.test(process.env.PI_E2E_LIVE ?? "");
