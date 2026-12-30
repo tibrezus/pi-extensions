@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { collectChainModelIds, loadChains } from "../src/chains-config.ts";
-import { decideDelegation, default as registerGate } from "../src/delegation-gate.ts";
+import { checkGateTargets, decideDelegation, default as registerGate, gateTargetWarning } from "../src/delegation-gate.ts";
 
 const FIXTURE_CHAINS = new Map(
   Object.entries({
@@ -105,9 +105,43 @@ test("loadChains reads the fixture agent dir and a trusted project", () => {
   }
 });
 
-// ── Adapter: registers exactly one tool_call handler on the gated tools ─
+// ── Fail-open guard: the gated tools must actually be registered ─────
 
-test("the extension registers a tool_call handler", () => {
+test("both gated tools present means no warning", () => {
+  const status = checkGateTargets(["read", "bash", "Agent", "SubagentWorkflow"]);
+  assert.deepEqual(status, { agent: "ok", workflow: "ok" });
+  assert.equal(gateTargetWarning(status), undefined);
+});
+
+test("a missing Agent tool is reported as a fail-open gate", () => {
+  const status = checkGateTargets(["read", "SubagentWorkflow"]);
+  assert.equal(status.agent, "missing");
+  const warning = gateTargetWarning(status) ?? "";
+  assert.match(warning, /Agent/);
+  assert.match(warning, /ungated/);
+});
+
+test("a lone missing SubagentWorkflow notes the workflows-disabled escape hatch", () => {
+  const status = checkGateTargets(["Agent"]);
+  assert.equal(status.workflow, "missing");
+  const warning = gateTargetWarning(status) ?? "";
+  assert.match(warning, /SubagentWorkflow/);
+  assert.match(warning, /workflows are disabled/);
+});
+
+test("both gated tools missing names both", () => {
+  const warning = gateTargetWarning(checkGateTargets([])) ?? "";
+  assert.match(warning, /Agent, SubagentWorkflow/);
+});
+
+test("a renamed spawn tool does not satisfy the check", () => {
+  assert.equal(checkGateTargets(["SpawnAgent", "SubagentWorkflow"]).agent, "missing");
+  assert.equal(checkGateTargets(["Agent", "Workflows"]).workflow, "missing");
+});
+
+// ── Adapter: registers the session_start guard and the tool_call gate ─
+
+test("the extension registers the session_start guard and a tool_call handler", () => {
   const events: string[] = [];
   const api = {
     on: (event: string, _handler: unknown) => {
@@ -115,5 +149,5 @@ test("the extension registers a tool_call handler", () => {
     },
   } as unknown as Parameters<typeof registerGate>[0];
   registerGate(api);
-  assert.deepEqual(events, ["tool_call"]);
+  assert.deepEqual(events, ["session_start", "tool_call"]);
 });
