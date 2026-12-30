@@ -1,6 +1,6 @@
 {
   "name": "@tibrezus/pi-ext-model-chain",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Model chains for the pi coding agent: ordered fallback when a model is unavailable or too slow, usable as subagent models",
   "license": "MIT",
   "type": "module",

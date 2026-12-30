@@ -79,6 +79,8 @@ A second extension entry (`src/delegation-gate.ts`) gates the `@tintinweb/pi-sub
 
 `get_subagent_result` / `steer_subagent` stay ungated; a missing active model blocks defensively. The subgroup lives in `SUBGROUP_ON_FOREIGN_MODELS` in `src/delegation-gate.ts`.
 
+The gate keys on hardcoded tool names, so a missing or renamed spawn tool would fail open silently. On session start the extension therefore verifies both tools are registered and warns once per process when they are not (`pi-subagents` absent, disabled, or renamed); child sessions never activate `pi-subagents` and are recognized by the session header's `parentSession` marker.
+
 ## Develop
 
 ```bash
