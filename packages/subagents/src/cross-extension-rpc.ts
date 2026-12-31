@@ -1,9 +1,9 @@
 /**
  * Cross-extension RPC handlers for the subagents extension.
  *
- * Exposes ping, spawn, stop, consume, steer, get, list, workflow_get, and
- * workflow_list RPCs over the pi.events event bus, using per-request scoped
- * reply channels.
+ * Exposes ping, spawn, stop, consume, steer, get, list, workflow_get,
+ * workflow_list, and spawn-policy attach RPCs over the pi.events event bus,
+ * using per-request scoped reply channels.
  *
  * Reply envelope follows pi-mono convention:
  *   success → { success: true, data?: T }
@@ -17,6 +17,8 @@
 import { isTopLevelAgent } from "./agent-manager.js";
 import { type ModelRegistry, resolveModel } from "./model-resolver.js";
 import { checkModelScope } from "./model-scope.js";
+import type { SpawnPolicyGate } from "./spawn-policy.js";
+import { SPAWN_POLICY_ATTACH_CHANNEL } from "./spawn-policy.js";
 import { type SubagentInfo, toSubagentInfo } from "./subagent-info.js";
 import type { AgentRecord } from "./types.js";
 import type { WorkflowDetail, WorkflowInfo } from "./workflow-info.js";
@@ -67,6 +69,7 @@ export const FEATURES = [
   "workflow-args",
   "workflow-logs",
   "saved-records",
+  "spawn-policy",
 ] as const;
 
 /** Minimal AgentManager interface needed by the spawn/stop/consume RPCs. */
@@ -135,6 +138,8 @@ export interface RpcDeps {
   getCtx: () => unknown | undefined;  // returns current ExtensionContext
   manager: SpawnCapable;
   workflows: WorkflowReader;
+  /** Present when the session wired the spawn-policy hook (docs/rpc.md, "Spawn policy"). */
+  spawnPolicy?: Pick<SpawnPolicyGate, "attach" | "attached">;
 }
 
 export interface RpcHandle {
@@ -147,6 +152,7 @@ export interface RpcHandle {
   unsubList: () => void;
   unsubWorkflowGet: () => void;
   unsubWorkflowList: () => void;
+  unsubSpawnPolicyAttach: () => void;
 }
 
 /**
@@ -361,8 +367,20 @@ export function registerRpcHandlers(deps: RpcDeps): RpcHandle {
     return { workflows: workflows.list() };
   });
 
+  // Attach is the spawn-policy handshake: a companion extension calls it once
+  // (after `subagents:ready`), flipping per-spawn checks on. Without it the
+  // consult never emits, so an unattached hook costs a spawn nothing.
+  const unsubSpawnPolicyAttach = handleRpc<{ requestId: string }>(
+    events,
+    SPAWN_POLICY_ATTACH_CHANNEL,
+    () => {
+      deps.spawnPolicy?.attach();
+      return { attached: deps.spawnPolicy?.attached() ?? false };
+    },
+  );
+
   return {
     unsubPing, unsubSpawn, unsubStop, unsubConsume, unsubSteer, unsubGet, unsubList,
-    unsubWorkflowGet, unsubWorkflowList,
+    unsubWorkflowGet, unsubWorkflowList, unsubSpawnPolicyAttach,
   };
 }

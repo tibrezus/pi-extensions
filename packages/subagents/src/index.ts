@@ -55,6 +55,7 @@ import {
   type ToolDescriptionMode,
   type WorkflowToolExposureMode,
 } from "./settings.js";
+import { createSpawnPolicyGate, withSpawnPolicy } from "./spawn-policy.js";
 import { getForegroundOutcomeNote, getStatusNote, partialOutputSuffix } from "./status-note.js";
 import { savedSubagentInfo, toSubagentInfo } from "./subagent-info.js";
 import { type AgentInvocation, type AgentMentionMode, type AgentRecord, type CacheRetentionSetting, type JoinMode, type NotificationDetails, type SessionLayout, type SubagentType, THINKING_LEVELS, type ViewerMarkdownMode, type WidgetMode } from "./types.js";
@@ -525,7 +526,12 @@ export default function (pi: ExtensionAPI) {
   );
 
   // Background completion: route through group join or send individual nudge
-  const manager = new AgentManager((record) => {
+  // The spawn-policy gate (docs/rpc.md "Spawn policy") wraps the manager, so
+  // every spawn path — the Agent tool, nested delegation, cross-extension RPC,
+  // the scheduler, workflow children — consults attached policies before a
+  // child starts. No policy attached, the consult is a no-op.
+  const spawnPolicy = createSpawnPolicyGate();
+  const rawManager = new AgentManager((record) => {
     // The lifecycle events cover every agent, owned ones included: they carry
     // `parentAgentId` / `workflowId`, so a listener that wants only the
     // session's own agents filters on those (#442).
@@ -647,6 +653,7 @@ export default function (pi: ExtensionAPI) {
       pi.appendEntry<AgentRecordEntryData>(AGENT_RECORD_ENTRY_TYPE, agentRecordEntryData(record));
     } catch { /* stale `pi` after a session replacement */ }
   });
+  const manager = withSpawnPolicy(rawManager, spawnPolicy);
 
   // Expose manager via Symbol.for() global registry for cross-package access.
   // Standard Node.js pattern for cross-package singletons (used by OpenTelemetry, etc.).
@@ -1015,6 +1022,7 @@ export default function (pi: ExtensionAPI) {
           },
           list: () => [...workflowTasks.values()].map(task => toWorkflowInfo(task)),
         },
+        spawnPolicy,
       });
       // Broadcast readiness so extensions loaded alongside us can discover us.
       // Emitting after all factories have run (rather than at factory time)
@@ -1299,6 +1307,7 @@ export default function (pi: ExtensionAPI) {
     rpcHandle?.unsubList();
     rpcHandle?.unsubWorkflowGet();
     rpcHandle?.unsubWorkflowList();
+    rpcHandle?.unsubSpawnPolicyAttach();
     rpcHandle = undefined;
     currentCtx = undefined;
     // Only release the global slot if this activation claimed it — a child
