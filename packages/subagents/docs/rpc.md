@@ -348,6 +348,21 @@ The slot is claimed by the first activation only; subagent sessions re-activate 
 
 Prefer the bus. The registry has no reply envelope, no version, and no availability event — `globalThis[Symbol.for("pi-subagents:manager")] === undefined` is the only probe you get, and it is also `undefined` in a session that filtered pi-subagents out. `subagents:rpc:list` answers *what is still running*, including a finished agent whose notification is still on its way (`notificationPending`) or whose tree is still unwinding (`settling`), and `subagents:rpc:get` hands a record back after its terminal event has passed, both with the public agent fields rather than the live `AgentRecord`. Reach for the registry only for a headless host that wants to block on `waitForAll()` before exiting.
 
+## Spawn policy
+
+A companion extension can veto any spawn — the `Agent` tool, nested delegation, cross-extension RPC, the scheduler, mention clones, and workflow `agent()` calls (fresh and resume alike) — without intercepting the tools by name. Announced by the `"spawn-policy"` feature on the `ping` reply.
+
+**Attach.** After `subagents:ready`, send `subagents:rpc:spawn_policy_attach` (a standard request/reply). The success reply carries `data.attached`. Attaching flips the per-spawn consult on; until then the hook costs a spawn nothing, and a session that never attaches a policy never broadcasts a check.
+
+**Consult.** Before every child starts, the manager broadcasts a check and collects verdicts on the request's reply channel:
+
+| Channel | Shape |
+|---|---|
+| `subagents:policy:check` (request) | `{ requestId, agentType, model?, nested, workflowId?, description? }` |
+| `subagents:policy:check:reply:<requestId>` (reply) | `{ success: true, data?: { block: boolean, reason?: string } }` |
+
+The consult is **synchronous**: pi.events dispatches listeners inline, so reply inside your handler — do not `await` first — and your verdict is collected before the broadcast returns. A block throws `reason` to the spawn's caller: the `Agent` tool reports it as its result, an RPC spawn becomes an error envelope, and a workflow `agent()` returns `null` for that child while its siblings carry on. Silence also proceeds: the hook fails open by design, so a policy must attach before it can matter. The prompt is never included in the check payload; a policy that needs it resolves the spawn's session itself. The wiring lives in `src/spawn-policy.ts` (`createSpawnPolicyGate`, `withSpawnPolicy`), wrapped onto the manager in `src/index.ts`, with the attach channel registered alongside the other RPC handlers in `src/cross-extension-rpc.ts`.
+
 ## Protocol versions
 
 `subagents:rpc:ping` replies `{ version: PROTOCOL_VERSION, features: FEATURES }`, with the version currently `2` (`src/cross-extension-rpc.ts`). The constant was introduced already equal to `2` in 0.5.0; "v1" is a retroactive name for the pre-envelope contract, where spawn replied with a bare `{ id }` or `{ error }`, stop replied `{ success: boolean }` with no message, and each handler caught its own errors.
@@ -392,6 +407,7 @@ This document has no test of its own, so it is worth knowing which claims are ac
 | `test/workflow-info.test.ts` | Pure builder | The `WorkflowInfo` / `WorkflowDetail` field sets, omit-not-`undefined`, the `WorkflowAgentInfo` whitelist |
 | `test/rpc-lifecycle-gating.test.ts` | Real extension factory | Nothing wired at factory time, everything once at `session_start`, and live widget activity for RPC spawns ([#142](https://github.com/tintinweb/pi-subagents/issues/142)/[#181](https://github.com/tintinweb/pi-subagents/pull/181)) |
 | `test/rpc-result-consumption.test.ts` | Real delivery path | The notification firing, and not firing, around `consume` |
+| `test/spawn-policy.test.ts` | Fake bus + wrapped manager | The attach handshake, the synchronous consult (block/pass/silence/first-block-wins), listener cleanup, and the manager wrapper's block-throw and payload |
 
 Not pinned anywhere, so treat them as descriptions rather than contracts: the `SpawnOptions.cwd` error strings, `subagents:ready`'s `{}` payload, consume's handle resolution, and its missing `workflowId` check.
 
