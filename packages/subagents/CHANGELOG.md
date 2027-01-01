@@ -7,14 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.27.1] - 2026-12-31
-
-### Added
-
-- **Spawn policy hook** (`"spawn-policy"` ping feature): a companion extension can veto any spawn — the `Agent` tool, nested delegation, cross-extension RPC, the scheduler, workflow children — without intercepting the tools by name. Attach once via `subagents:rpc:spawn_policy_attach` after `subagents:ready`, then answer the synchronous `subagents:policy:check` broadcast per spawn with a `{ block, reason }` verdict on the request's reply channel. A block throws the reason to the spawn's caller; silence proceeds (fail-open); an unattached hook costs a spawn nothing. Wiring: `src/spawn-policy.ts`, wrapped onto the manager in `src/index.ts`, attach channel in `src/cross-extension-rpc.ts` ([docs/rpc.md](docs/rpc.md), "Spawn policy").
-
-> This release starts the fork's own feature track: the package now carries local features on top of upstream `tintinweb/pi-subagents`, so versions here no longer mirror upstream one-to-one. Upstream syncs fold in under the next fork version.
-
 ## [0.27.0] - 2026-12-13
 
 > **⚠️ Note — subagent sessions leave `/resume`.** New persisted subagent sessions are saved in a folder named after the session that spawned them, so `pi --continue`, `/resume` and `pi --session <id>` show only your own conversations. Set `sessionLayout` to `flat` (`/agents → Settings → Subagent session layout`) to keep the old layout.
